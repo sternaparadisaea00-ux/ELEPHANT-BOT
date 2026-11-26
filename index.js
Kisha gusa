@@ -1,0 +1,40 @@
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
+const pino = require('pino');
+const qrcode = require('qrcode-terminal');
+
+async function startBot() {
+    const { state, saveCreds } = await useMultiFileAuthState('session');
+    const sock = makeWASocket({
+        logger: pino({ level: 'silent' }),
+        auth: state,
+        printQRInTerminal: true,
+        browser: ['TEMBO BOT', 'Chrome', '1.0']
+    });
+    sock.ev.on('creds.update', saveCreds);
+    sock.ev.on('connection.update', (update) => {
+        const { connection, lastDisconnect, qr } = update;
+        if (qr) { console.log('Scan QR kuunganisha TEMBO:'); qrcode.generate(qr, { small: true }); }
+        if (connection === 'close') {
+            const re = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
+            if (re) startBot();
+        } else if (connection === 'open') console.log('🐘 TEMBO BOT IMEWAKA!');
+    });
+    sock.ev.on('messages.upsert', async ({ messages }) => {
+        const msg = messages[0];
+        if (!msg.message || msg.key.fromMe) return;
+        const from = msg.key.remoteJid;
+        const body = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
+        if (!body.startsWith('.')) return;
+        const cmd = body.slice(1).trim().split(' ')[0].toLowerCase();
+        const reply = (t) => sock.sendMessage(from, { text: t }, { quoted: msg });
+
+        if (cmd === 'menu' || cmd === 'help') reply(`🐘 *TEMBO BOT MENU* 🐘\n\n┌── *MAIN* ──┐\n│ .menu - Menu hii\n│ .ping - Bot iko hai?\n│ .owner - Mmiliki\n│ .tembo - Ukweli wa tembo\n│ .joke - Vichekesho\n│ .habari - Salamu\n├── *STICKER* ─┤\n│ .sticker - Tengeneza sticker\n└───────────┘\n_Powered by TEMBO BOT 🐘_`);
+        if (cmd === 'ping') reply('🏓 Pong! TEMBO BOT iko hai, ana nguvu kama tembo! 🐘💨');
+        if (cmd === 'owner') reply('👑 Mmiliki wa TEMBO BOT ni Shadrack Longwa');
+        if (cmd === 'tembo') reply('🐘 Tembo ni mnyama mkubwa zaidi nchi kavu! Anaweza kukumbuka kila kitu kwa miaka 60!');
+        if (cmd === 'joke') reply('😂 Kwa nini tembo hawezi kutumia kompyuta? Kwa sababu anaogopa mouse! 🐘🐭');
+        if (cmd === 'habari') reply('🐘 Habari yako! Karibu kwa TEMBO BOT, mnyama wa hekima na nguvu!');
+        if (cmd === 'sticker') reply('Tuma picha na caption .sticker ili nitengeneze sticker');
+    });
+}
+startBot();
